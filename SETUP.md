@@ -30,7 +30,7 @@ ffmpeg -version
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/<your-username>/badminton-highlight-editor.git
+git clone https://github.com/student-wangjun/badminton-highlight-editor.git
 cd badminton-highlight-editor
 ```
 
