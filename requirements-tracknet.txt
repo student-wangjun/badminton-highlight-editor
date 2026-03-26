@@ -1,0 +1,3 @@
+# Optional dependencies for TrackNet shuttlecock tracking
+# Install with: pip install -r requirements-tracknet.txt
+torch>=1.13

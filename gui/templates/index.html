@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Badminton Highlight Editor</title>
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.14/dist/full.min.css" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .drop-zone { transition: all 0.25s ease; }
+        .drop-zone.dragover { border-color: oklch(var(--p)); background: oklch(var(--p) / 0.08); }
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .glass-card { backdrop-filter: blur(12px); background: oklch(var(--b2) / 0.7); }
+        .pulse-glow { animation: pulseGlow 2s infinite; }
+        @keyframes pulseGlow { 0%, 100% { box-shadow: 0 0 0 0 oklch(var(--p) / 0.4); } 50% { box-shadow: 0 0 20px 4px oklch(var(--p) / 0.2); } }
+        .rally-card { transition: all 0.2s ease; cursor: pointer; }
+        .rally-card:hover { background: oklch(var(--b3) / 0.8); }
+        .rally-card.active { border-color: oklch(var(--p)); background: oklch(var(--p) / 0.1); }
+        .rally-card.complete { border-left: 3px solid oklch(var(--su)); }  /* keep */
+        .rally-card.incomplete { border-left: 3px solid oklch(var(--er)); }  /* discard */
+        .rally-card.unlabeled { border-left: 3px solid oklch(var(--bc) / 0.2); }
+        .rally-list { max-height: 70vh; overflow-y: auto; scrollbar-width: thin; }
+        .rally-list::-webkit-scrollbar { width: 6px; }
+        .rally-list::-webkit-scrollbar-thumb { background: oklch(var(--bc) / 0.2); border-radius: 3px; }
+        .label-btn { transition: all 0.15s ease; }
+        .label-btn:hover { transform: scale(1.05); }
+        .label-btn.selected { transform: scale(1.0); }
+    </style>
+</head>
+<body class="min-h-screen bg-base-300">
+
+    <!-- Header -->
+    <div class="navbar bg-base-200/80 backdrop-blur-md sticky top-0 z-50 border-b border-base-content/5">
+        <div class="flex-1 gap-2">
+            <span class="text-2xl">&#127992;</span>
+            <span class="text-lg font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                Badminton Highlight Editor
+            </span>
+        </div>
+        <div class="flex-none">
+            <div class="badge badge-outline badge-sm opacity-60">v2.0</div>
+        </div>
+    </div>
+
+    <!-- Phase 1: Input & Settings -->
+    <div id="phase-input" class="max-w-2xl mx-auto px-4 py-6 space-y-4">
+
+        <!-- Input Video Card -->
+        <div class="card glass-card shadow-xl fade-in">
+            <div class="card-body">
+                <h2 class="card-title text-primary gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                    Input Video
+                </h2>
+
+                <!-- Tabs: Local / URL -->
+                <div class="tabs tabs-boxed bg-base-300/50 self-start">
+                    <a class="tab tab-active" id="tab-local" onclick="switchTab('local')">Local File</a>
+                    <a class="tab" id="tab-url" onclick="switchTab('url')">Online URL</a>
+                </div>
+
+                <!-- Local File Tab -->
+                <div id="panel-local">
+                    <div class="drop-zone border-2 border-dashed border-base-content/20 rounded-2xl p-8 text-center cursor-pointer hover:border-primary/50 hover:bg-primary/5"
+                         id="drop-zone" onclick="document.getElementById('file-input').click()">
+                        <div class="text-4xl mb-2 opacity-60">&#128253;</div>
+                        <p class="text-base-content/70 font-medium">Click to select or drag & drop</p>
+                        <p class="text-xs text-base-content/40 mt-1">.mp4 .mov .m4v .avi .mkv</p>
+                    </div>
+                    <input type="file" id="file-input" accept=".mp4,.mov,.m4v,.avi,.mkv" class="hidden">
+                    <div id="file-name" class="text-sm font-semibold text-primary mt-1"></div>
+
+                    <div class="divider text-xs text-base-content/30">OR</div>
+
+                    <label class="label"><span class="label-text text-base-content/60">Enter file path directly</span></label>
+                    <input type="text" id="input-path" placeholder="/path/to/your/badminton_video.mp4"
+                           class="input input-bordered input-primary w-full bg-base-300/50 focus:bg-base-300">
+                </div>
+
+                <!-- URL Tab -->
+                <div id="panel-url" style="display:none;" class="space-y-3">
+                    <div class="flex items-center gap-2 text-xs text-base-content/50 bg-base-300/30 rounded-lg p-3">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        Supports YouTube, direct video URLs, and most video hosting sites
+                    </div>
+                    <label class="label"><span class="label-text text-base-content/60">Video URL</span></label>
+                    <input type="text" id="video-url" value="https://www.youtube.com/watch?v=eP2dCQe1khw" placeholder="https://www.youtube.com/watch?v=... or direct video link"
+                           class="input input-bordered input-primary w-full bg-base-300/50 focus:bg-base-300">
+                </div>
+            </div>
+        </div>
+
+        <!-- Settings Card -->
+        <div class="card glass-card shadow-xl fade-in" style="animation-delay: 0.1s;">
+            <div class="card-body">
+                <h2 class="card-title text-secondary gap-2 text-base">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    Settings
+                </h2>
+
+                <div class="space-y-4">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="form-control">
+                            <label class="label py-1"><span class="label-text text-xs">Output video format</span></label>
+                            <select id="video-format" class="select select-bordered select-sm bg-base-300/50 w-full">
+                                <option value="mp4" selected>MP4</option>
+                                <option value="mov">MOV</option>
+                                <option value="mkv">MKV</option>
+                            </select>
+                        </div>
+                        <div class="form-control">
+                            <label class="label py-1"><span class="label-text text-xs">Video quality</span></label>
+                            <select id="video-quality" class="select select-bordered select-sm bg-base-300/50 w-full">
+                                <option value="original">Original</option>
+                                <option value="1080p" selected>1080p</option>
+                                <option value="720p">720p</option>
+                                <option value="480p">480p</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="form-control">
+                            <label class="label py-1"><span class="label-text text-xs">Min shots per rally</span></label>
+                            <select id="min-shots" class="select select-bordered select-sm bg-base-300/50 w-full">
+                                <option value="2">2</option>
+                                <option value="3" selected>3</option>
+                                <option value="4">4</option>
+                                <option value="5">5</option>
+                                <option value="6">6</option>
+                                <option value="8">8</option>
+                                <option value="10">10</option>
+                            </select>
+                        </div>
+                        <div class="form-control">
+                            <label class="label py-1"><span class="label-text text-xs">Padding before (sec)</span></label>
+                            <select id="pre-pad" class="select select-bordered select-sm bg-base-300/50 w-full">
+                                <option value="1.0">1</option>
+                                <option value="2.0">2</option>
+                                <option value="3.0" selected>3</option>
+                                <option value="4.0">4</option>
+                                <option value="5.0">5</option>
+                                <option value="6.0">6</option>
+                            </select>
+                        </div>
+                        <div class="form-control">
+                            <label class="label py-1"><span class="label-text text-xs">Padding after (sec)</span></label>
+                            <select id="post-pad" class="select select-bordered select-sm bg-base-300/50 w-full">
+                                <option value="1.0">1</option>
+                                <option value="2.0">2</option>
+                                <option value="3.0" selected>3</option>
+                                <option value="4.0">4</option>
+                                <option value="5.0">5</option>
+                                <option value="6.0">6</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- TrackNet Toggle -->
+                    <div class="bg-base-300/30 rounded-xl p-3 space-y-2">
+                        <div class="form-control">
+                            <label class="label cursor-pointer justify-start gap-3 py-0">
+                                <input type="checkbox" id="tracknet-enabled" class="toggle toggle-primary toggle-sm">
+                                <span class="label-text font-medium">TrackNet AI Tracking</span>
+                            </label>
+                        </div>
+                        <p class="text-xs text-base-content/40 ml-12">
+                            Deep learning shuttlecock tracking for more accurate boundaries (slower, requires PyTorch).
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analyze Button -->
+        <button class="btn btn-primary btn-lg w-full shadow-lg pulse-glow font-bold text-base gap-2"
+                id="analyze-btn" onclick="startAnalysis()">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            Analyze Rallies
+        </button>
+
+        <!-- Progress -->
+        <div id="progress-section" style="display:none;" class="card glass-card shadow-xl fade-in">
+            <div class="card-body py-4">
+                <progress class="progress progress-primary w-full" id="progress-bar" value="0" max="100"></progress>
+                <p class="text-sm text-base-content/50 mt-1" id="status-text">Starting...</p>
+                <div class="text-sm text-error mt-2" id="error-text" style="display:none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Phase 2: Rally Review -->
+    <div id="phase-review" style="display:none;" class="fade-in">
+        <div class="max-w-7xl mx-auto px-4 py-4">
+
+            <!-- Summary bar -->
+            <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+                <div class="flex items-center gap-3">
+                    <button class="btn btn-ghost btn-sm gap-1" onclick="backToInput()">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                        Back
+                    </button>
+                    <h2 class="text-lg font-bold">Rally Review</h2>
+                    <div class="badge badge-primary badge-sm" id="rally-count-badge">0 rallies</div>
+                </div>
+                <div class="flex items-center gap-2 text-sm text-base-content/60">
+                    <span id="label-progress">0 / 0 labeled</span>
+                    <progress class="progress progress-accent w-24 h-2" id="label-progress-bar" value="0" max="100"></progress>
+                </div>
+            </div>
+
+            <!-- Main review layout: video + list -->
+            <div class="flex gap-4 flex-col lg:flex-row">
+
+                <!-- Left: Video player -->
+                <div class="flex-1 min-w-0">
+                    <div class="card glass-card shadow-xl">
+                        <div class="card-body p-4">
+                            <!-- Rally info header -->
+                            <div class="flex items-center justify-between mb-2">
+                                <div>
+                                    <span class="font-bold text-primary" id="player-rally-title">Rally 1</span>
+                                    <span class="text-sm text-base-content/50 ml-2" id="player-rally-info"></span>
+                                </div>
+                                <div class="badge badge-outline badge-sm" id="player-rally-confidence"></div>
+                            </div>
+
+                            <!-- Video element -->
+                            <div class="bg-black rounded-xl overflow-hidden aspect-video">
+                                <video id="rally-video" class="w-full h-full" controls preload="auto">
+                                    Your browser does not support video playback.
+                                </video>
+                            </div>
+
+                            <!-- Label controls -->
+                            <div class="flex items-center justify-center gap-3 mt-3">
+                                <button class="btn btn-sm gap-1" onclick="prevRally()">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                                    Prev
+                                </button>
+
+                                <button class="label-btn btn btn-success btn-md gap-1 flex-1 max-w-40" id="btn-complete"
+                                        onclick="labelRally('complete')">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                    Keep
+                                </button>
+
+                                <button class="label-btn btn btn-error btn-md gap-1 flex-1 max-w-40" id="btn-incomplete"
+                                        onclick="labelRally('incomplete')">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                    Discard
+                                </button>
+
+                                <button class="btn btn-sm gap-1" onclick="nextRally()">
+                                    Next
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                                </button>
+                            </div>
+
+                            <!-- Keyboard shortcut hints -->
+                            <div class="text-center text-xs text-base-content/30 mt-1">
+                                Keyboard: <kbd class="kbd kbd-xs">C</kbd> Keep
+                                <kbd class="kbd kbd-xs">X</kbd> Discard
+                                <kbd class="kbd kbd-xs">&larr;</kbd> Prev
+                                <kbd class="kbd kbd-xs">&rarr;</kbd> Next
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Action buttons -->
+                    <div class="flex gap-3 mt-4">
+                        <button class="btn btn-accent btn-md flex-1 gap-2" id="btn-learn" onclick="learnAndRedetect()">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                            Learn & Re-detect
+                        </button>
+                        <button class="btn btn-primary btn-md flex-1 gap-2" id="btn-generate" onclick="generateFromSelected()">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                            Generate from Kept
+                        </button>
+                    </div>
+
+                    <!-- Re-analysis progress -->
+                    <div id="reanalysis-progress" style="display:none;" class="card glass-card shadow-xl mt-3 fade-in">
+                        <div class="card-body py-3">
+                            <progress class="progress progress-accent w-full" id="reanalysis-bar" value="0" max="100"></progress>
+                            <p class="text-sm text-base-content/50 mt-1" id="reanalysis-status">Processing...</p>
+                        </div>
+                    </div>
+
+                    <!-- Tune results -->
+                    <div id="tune-results" style="display:none;" class="card glass-card shadow-xl mt-3 fade-in">
+                        <div class="card-body py-3">
+                            <h3 class="font-bold text-sm text-accent">Auto-tune Results</h3>
+                            <div id="tune-details" class="text-sm text-base-content/70 mt-1"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Rally list -->
+                <div class="w-full lg:w-80 shrink-0">
+                    <div class="card glass-card shadow-xl">
+                        <div class="card-body p-3">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="font-bold text-sm">Rally List</h3>
+                                <div class="flex gap-1">
+                                    <button class="btn btn-ghost btn-xs" onclick="markAllComplete()" title="Keep all rallies">All &#10003;</button>
+                                    <button class="btn btn-ghost btn-xs" onclick="clearAllLabels()" title="Clear all labels">Clear</button>
+                                </div>
+                            </div>
+                            <div class="rally-list space-y-1" id="rally-list">
+                                <!-- Rally cards inserted dynamically -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Phase 3: Generation Results -->
+    <div id="phase-results" style="display:none;" class="max-w-2xl mx-auto px-4 py-6 fade-in">
+        <div class="card glass-card shadow-xl">
+            <div class="card-body">
+                <h2 class="card-title text-success gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    Highlight Video Generated
+                </h2>
+
+                <div class="stats stats-vertical lg:stats-horizontal shadow bg-base-300/50 w-full mt-3">
+                    <div class="stat py-3 px-4">
+                        <div class="stat-title text-xs">Rallies</div>
+                        <div class="stat-value text-lg text-primary" id="gen-rallies">-</div>
+                    </div>
+                    <div class="stat py-3 px-4">
+                        <div class="stat-title text-xs">Duration</div>
+                        <div class="stat-value text-lg text-success" id="gen-duration">-</div>
+                    </div>
+                    <div class="stat py-3 px-4">
+                        <div class="stat-title text-xs">Size</div>
+                        <div class="stat-value text-lg text-accent" id="gen-size">-</div>
+                    </div>
+                </div>
+
+                <div class="flex gap-2 text-sm mt-3">
+                    <div class="flex-1 bg-base-300/50 rounded-xl p-3 text-center">
+                        <div class="text-xs text-base-content/50 mb-1">Original</div>
+                        <div class="font-bold" id="gen-original">-</div>
+                    </div>
+                    <div class="flex items-center text-base-content/30 text-lg">&#8594;</div>
+                    <div class="flex-1 bg-success/10 border border-success/20 rounded-xl p-3 text-center">
+                        <div class="text-xs text-success/70 mb-1">Highlights</div>
+                        <div class="font-bold text-success" id="gen-highlights">-</div>
+                    </div>
+                </div>
+
+                <div class="bg-base-300/50 rounded-xl p-3 mt-3">
+                    <div class="text-xs text-base-content/50 mb-1">Output file</div>
+                    <div class="text-sm font-mono font-bold break-all text-primary" id="gen-output-path"></div>
+                </div>
+
+                <div class="flex gap-2 mt-3">
+                    <button class="btn btn-outline btn-primary btn-sm flex-1 gap-1" onclick="openOutput()">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        Play Video
+                    </button>
+                    <button class="btn btn-outline btn-secondary btn-sm flex-1 gap-1" onclick="openInFinder()">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"/></svg>
+                        Open in Finder
+                    </button>
+                    <button class="btn btn-outline btn-accent btn-sm flex-1 gap-1" onclick="backToReview()">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                        Back to Review
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="text-center text-xs text-base-content/20 pb-4">
+        Audio + Motion + AI rally detection &middot; Powered by librosa + ffmpeg
+    </div>
+
+    <script>
+        // ========== State ==========
+        let activeTab = 'local';
+        let rallies = [];          // rally data from server
+        let labels = {};           // {rally_id: "complete"|"incomplete"} (complete=keep, incomplete=discard)
+        let currentRallyIdx = 0;   // index into rallies array (not rally.id)
+        let pollTimer = null;
+        let uploadedFilePath = null;
+        let analysisResult = null; // summary from analysis
+
+        // ========== Tab switching ==========
+        function switchTab(tab) {
+            activeTab = tab;
+            document.getElementById('tab-local').classList.toggle('tab-active', tab === 'local');
+            document.getElementById('tab-url').classList.toggle('tab-active', tab === 'url');
+            document.getElementById('panel-local').style.display = tab === 'local' ? '' : 'none';
+            document.getElementById('panel-url').style.display = tab === 'url' ? '' : 'none';
+        }
+
+        // ========== File upload ==========
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const fileNameEl = document.getElementById('file-name');
+        const inputPath = document.getElementById('input-path');
+
+        ['dragenter', 'dragover'].forEach(e => {
+            dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.add('dragover'); });
+        });
+        ['dragleave', 'drop'].forEach(e => {
+            dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.remove('dragover'); });
+        });
+
+        dropZone.addEventListener('drop', e => {
+            const file = e.dataTransfer.files[0];
+            if (file) handleFile(file);
+        });
+
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files[0]) handleFile(fileInput.files[0]);
+        });
+
+        function handleFile(file) {
+            fileNameEl.textContent = file.name;
+            const formData = new FormData();
+            formData.append('file', file);
+            fetch('/badminton_edit/upload', { method: 'POST', body: formData })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.path) {
+                        uploadedFilePath = data.path;
+                        inputPath.value = data.path;
+                        fileNameEl.textContent = file.name + ' (uploaded)';
+                    }
+                })
+                .catch(() => { fileNameEl.textContent = file.name + ' (upload failed)'; });
+        }
+
+        // ========== Analysis ==========
+        function startAnalysis() {
+            const path = inputPath.value.trim();
+            const videoUrl = document.getElementById('video-url').value.trim();
+
+            if (activeTab === 'url') {
+                if (!videoUrl) { alert('Please enter a video URL.'); return; }
+            } else {
+                if (!path) { alert('Please select or enter a video file path.'); return; }
+            }
+
+            const params = {
+                input_path: activeTab === 'local' ? path : '',
+                video_url: activeTab === 'url' ? videoUrl : '',
+                min_shots: parseInt(document.getElementById('min-shots').value),
+                pre_pad: parseFloat(document.getElementById('pre-pad').value),
+                post_pad: parseFloat(document.getElementById('post-pad').value),
+                video_format: document.getElementById('video-format').value,
+                video_quality: document.getElementById('video-quality').value,
+                tracknet_enabled: document.getElementById('tracknet-enabled').checked,
+            };
+
+            const btn = document.getElementById('analyze-btn');
+            btn.disabled = true;
+            btn.classList.remove('pulse-glow');
+            btn.innerHTML = '<span class="loading loading-spinner loading-sm"></span> Analyzing...';
+
+            document.getElementById('progress-section').style.display = '';
+            document.getElementById('error-text').style.display = 'none';
+            document.getElementById('progress-bar').value = 0;
+            document.getElementById('status-text').textContent = 'Starting analysis...';
+
+            fetch('/badminton_edit/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(params),
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.error) { showAnalysisError(data.error); return; }
+                pollAnalysisProgress();
+            })
+            .catch(err => showAnalysisError(err.toString()));
+        }
+
+        function pollAnalysisProgress() {
+            pollTimer = setInterval(() => {
+                fetch('/badminton_edit/progress')
+                    .then(r => r.json())
+                    .then(data => {
+                        document.getElementById('progress-bar').value = data.fraction * 100;
+                        document.getElementById('status-text').textContent = data.message;
+
+                        if (data.done) {
+                            clearInterval(pollTimer);
+                            resetAnalyzeButton();
+
+                            if (data.error) {
+                                showAnalysisError(data.error);
+                            } else if (data.rallies && data.rallies.length > 0) {
+                                analysisResult = data.result;
+                                rallies = data.rallies;
+                                labels = {};
+                                currentRallyIdx = 0;
+                                showReviewPhase();
+                            } else {
+                                showAnalysisError('No rallies detected. Try lowering the minimum shots setting.');
+                            }
+                        }
+                    })
+                    .catch(() => {});
+            }, 500);
+        }
+
+        function resetAnalyzeButton() {
+            const btn = document.getElementById('analyze-btn');
+            btn.disabled = false;
+            btn.classList.add('pulse-glow');
+            btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg> Analyze Rallies';
+        }
+
+        function showAnalysisError(msg) {
+            resetAnalyzeButton();
+            document.getElementById('error-text').textContent = msg;
+            document.getElementById('error-text').style.display = 'block';
+            document.getElementById('status-text').textContent = 'Error occurred';
+        }
+
+        // ========== Phase switching ==========
+        function showReviewPhase() {
+            document.getElementById('phase-input').style.display = 'none';
+            document.getElementById('phase-review').style.display = '';
+            document.getElementById('phase-results').style.display = 'none';
+            buildRallyList();
+            selectRally(0);
+        }
+
+        function backToInput() {
+            document.getElementById('phase-input').style.display = '';
+            document.getElementById('phase-review').style.display = 'none';
+            document.getElementById('phase-results').style.display = 'none';
+        }
+
+        function backToReview() {
+            document.getElementById('phase-input').style.display = 'none';
+            document.getElementById('phase-review').style.display = '';
+            document.getElementById('phase-results').style.display = 'none';
+        }
+
+        function showResultsPhase(result) {
+            document.getElementById('phase-input').style.display = 'none';
+            document.getElementById('phase-review').style.display = 'none';
+            document.getElementById('phase-results').style.display = '';
+
+            document.getElementById('gen-rallies').textContent = result.rallies_kept;
+            document.getElementById('gen-duration').textContent = formatDuration(result.highlight_duration);
+            document.getElementById('gen-size').textContent = result.output_size_mb.toFixed(1) + ' MB';
+            document.getElementById('gen-original').textContent =
+                formatDuration(result.original_duration) + ' (' + result.original_size_mb.toFixed(1) + ' MB)';
+            document.getElementById('gen-highlights').textContent =
+                formatDuration(result.highlight_duration) + ' (' + result.output_size_mb.toFixed(1) + ' MB)';
+            document.getElementById('gen-output-path').textContent = result.output_path || '';
+        }
+
+        // ========== Rally list ==========
+        function buildRallyList() {
+            const container = document.getElementById('rally-list');
+            container.innerHTML = '';
+            document.getElementById('rally-count-badge').textContent = rallies.length + ' rallies';
+
+            rallies.forEach((rally, idx) => {
+                const card = document.createElement('div');
+                card.className = 'rally-card rounded-lg p-2 border border-base-content/10 unlabeled';
+                card.id = 'rally-card-' + idx;
+                card.onclick = () => selectRally(idx);
+
+                const label = labels[rally.id];
+                if (label === 'complete') card.className = card.className.replace('unlabeled', 'complete');
+                else if (label === 'incomplete') card.className = card.className.replace('unlabeled', 'incomplete');
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="font-bold text-xs text-primary shrink-0">#${rally.rank}</span>
+                            <div class="min-w-0">
+                                <div class="text-sm font-medium truncate">
+                                    ${formatTime(rally.start)} - ${formatTime(rally.end)}
+                                </div>
+                                <div class="text-xs text-base-content/50">
+                                    ${rally.duration}s &middot; ${rally.shot_count} shots
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <span class="label-indicator text-lg" id="label-icon-${idx}">
+                                ${label === 'complete' ? '&#10003;' : label === 'incomplete' ? '&#10007;' : ''}
+                            </span>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+
+            updateLabelProgress();
+        }
+
+        function selectRally(idx) {
+            if (idx < 0 || idx >= rallies.length) return;
+
+            // Deselect old
+            document.querySelectorAll('.rally-card').forEach(c => c.classList.remove('active'));
+
+            currentRallyIdx = idx;
+            const rally = rallies[idx];
+            const card = document.getElementById('rally-card-' + idx);
+            if (card) {
+                card.classList.add('active');
+                card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+
+            // Update player info
+            document.getElementById('player-rally-title').textContent = 'Rally #' + rally.rank;
+            document.getElementById('player-rally-info').textContent =
+                `${formatTime(rally.start)} - ${formatTime(rally.end)} (${rally.duration}s, ${rally.shot_count} shots)`;
+            document.getElementById('player-rally-confidence').textContent =
+                'confidence: ' + (rally.confidence * 100).toFixed(0) + '%';
+
+            // Load video clip
+            const video = document.getElementById('rally-video');
+            const clipUrl = '/badminton_edit/clip/' + rally.id;
+            video.src = clipUrl;
+            video.load();
+            video.play().catch(() => {});
+
+            // Update label button styles
+            updateLabelButtons();
+        }
+
+        function updateLabelButtons() {
+            const rally = rallies[currentRallyIdx];
+            const label = labels[rally.id];
+            const btnComplete = document.getElementById('btn-complete');
+            const btnIncomplete = document.getElementById('btn-incomplete');
+
+            btnComplete.classList.remove('btn-outline', 'selected');
+            btnIncomplete.classList.remove('btn-outline', 'selected');
+
+            if (label === 'complete') {
+                btnComplete.classList.add('selected');
+                btnIncomplete.classList.add('btn-outline');
+            } else if (label === 'incomplete') {
+                btnIncomplete.classList.add('selected');
+                btnComplete.classList.add('btn-outline');
+            }
+        }
+
+        function updateLabelProgress() {
+            const total = rallies.length;
+            const labeled = Object.keys(labels).length;
+            document.getElementById('label-progress').textContent = labeled + ' / ' + total + ' labeled';
+            document.getElementById('label-progress-bar').value = total > 0 ? (labeled / total * 100) : 0;
+        }
+
+        // ========== Labeling ==========
+        function labelRally(label) {
+            const rally = rallies[currentRallyIdx];
+            const current = labels[rally.id];
+
+            // Toggle: clicking same label again removes it
+            if (current === label) {
+                delete labels[rally.id];
+            } else {
+                labels[rally.id] = label;
+            }
+
+            updateRallyCard(currentRallyIdx);
+            updateLabelButtons();
+            updateLabelProgress();
+
+            // Auto-advance to next unlabeled rally
+            if (labels[rally.id]) {
+                const nextUnlabeled = findNextUnlabeled(currentRallyIdx);
+                if (nextUnlabeled !== -1) {
+                    setTimeout(() => selectRally(nextUnlabeled), 200);
+                }
+            }
+        }
+
+        function findNextUnlabeled(fromIdx) {
+            for (let i = fromIdx + 1; i < rallies.length; i++) {
+                if (!labels[rallies[i].id]) return i;
+            }
+            for (let i = 0; i < fromIdx; i++) {
+                if (!labels[rallies[i].id]) return i;
+            }
+            return -1;
+        }
+
+        function updateRallyCard(idx) {
+            const rally = rallies[idx];
+            const card = document.getElementById('rally-card-' + idx);
+            const icon = document.getElementById('label-icon-' + idx);
+            if (!card || !icon) return;
+
+            const label = labels[rally.id];
+            card.classList.remove('complete', 'incomplete', 'unlabeled');
+            if (label === 'complete') {
+                card.classList.add('complete');
+                icon.innerHTML = '&#10003;';
+                icon.style.color = 'oklch(var(--su))';
+            } else if (label === 'incomplete') {
+                card.classList.add('incomplete');
+                icon.innerHTML = '&#10007;';
+                icon.style.color = 'oklch(var(--er))';
+            } else {
+                card.classList.add('unlabeled');
+                icon.innerHTML = '';
+                icon.style.color = '';
+            }
+        }
+
+        function markAllComplete() {
+            rallies.forEach((rally, idx) => {
+                labels[rally.id] = 'complete';
+                updateRallyCard(idx);
+            });
+            updateLabelButtons();
+            updateLabelProgress();
+        }
+
+        function clearAllLabels() {
+            labels = {};
+            rallies.forEach((_, idx) => updateRallyCard(idx));
+            updateLabelButtons();
+            updateLabelProgress();
+        }
+
+        function prevRally() {
+            if (currentRallyIdx > 0) selectRally(currentRallyIdx - 1);
+        }
+
+        function nextRally() {
+            if (currentRallyIdx < rallies.length - 1) selectRally(currentRallyIdx + 1);
+        }
+
+        // ========== Keyboard shortcuts ==========
+        document.addEventListener('keydown', (e) => {
+            // Only handle if review phase is visible and not in an input field
+            if (document.getElementById('phase-review').style.display === 'none') return;
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+
+            switch(e.key.toLowerCase()) {
+                case 'c': labelRally('complete'); e.preventDefault(); break;
+                case 'x': labelRally('incomplete'); e.preventDefault(); break;
+                case 'arrowleft': prevRally(); e.preventDefault(); break;
+                case 'arrowright': nextRally(); e.preventDefault(); break;
+            }
+        });
+
+        // ========== Learn & Re-detect ==========
+        function learnAndRedetect() {
+            const completeLabels = {};
+            const incompleteLabels = {};
+            let hasLabels = false;
+
+            for (const [id, label] of Object.entries(labels)) {
+                hasLabels = true;
+                completeLabels[id] = label;
+            }
+
+            if (!hasLabels) {
+                alert('Please label at least a few rallies as Keep or Discard before learning.');
+                return;
+            }
+
+            const btn = document.getElementById('btn-learn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="loading loading-spinner loading-sm"></span> Learning...';
+            document.getElementById('tune-results').style.display = 'none';
+
+            // Step 1: Send feedback
+            fetch('/badminton_edit/feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ labels: labels }),
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.error) {
+                    alert('Feedback error: ' + data.error);
+                    btn.disabled = false;
+                    btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg> Learn & Re-detect';
+                    return;
+                }
+
+                // Show tune results
+                showTuneResults(data);
+
+                // Step 2: Re-analyze with tuned params
+                document.getElementById('reanalysis-progress').style.display = '';
+                document.getElementById('reanalysis-bar').value = 0;
+                document.getElementById('reanalysis-status').textContent = 'Re-analyzing with tuned parameters...';
+
+                return fetch('/badminton_edit/reanalyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({}),
+                });
+            })
+            .then(r => { if (r) return r.json(); })
+            .then(data => {
+                if (!data) return;
+                if (data.error) {
+                    alert('Re-analysis error: ' + data.error);
+                    btn.disabled = false;
+                    return;
+                }
+                // Poll for re-analysis completion
+                pollReanalysis(btn);
+            })
+            .catch(err => {
+                alert('Error: ' + err.toString());
+                btn.disabled = false;
+                btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg> Learn & Re-detect';
+            });
+        }
+
+        function pollReanalysis(btn) {
+            const timer = setInterval(() => {
+                fetch('/badminton_edit/progress')
+                    .then(r => r.json())
+                    .then(data => {
+                        document.getElementById('reanalysis-bar').value = data.fraction * 100;
+                        document.getElementById('reanalysis-status').textContent = data.message;
+
+                        if (data.done) {
+                            clearInterval(timer);
+                            document.getElementById('reanalysis-progress').style.display = 'none';
+                            btn.disabled = false;
+                            btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg> Learn & Re-detect';
+
+                            if (data.error) {
+                                alert('Re-analysis error: ' + data.error);
+                            } else if (data.rallies && data.rallies.length > 0) {
+                                analysisResult = data.result;
+                                rallies = data.rallies;
+                                labels = {};
+                                currentRallyIdx = 0;
+                                buildRallyList();
+                                selectRally(0);
+                            }
+                        }
+                    })
+                    .catch(() => {});
+            }, 500);
+        }
+
+        function showTuneResults(data) {
+            const el = document.getElementById('tune-details');
+            let html = `<p>Learned from <strong>${data.complete_count}</strong> kept and <strong>${data.incomplete_count}</strong> discarded rallies.</p>`;
+
+            const changes = data.param_changes || {};
+            const keys = Object.keys(changes);
+            if (keys.length > 0) {
+                html += '<div class="mt-2 space-y-1">';
+                for (const key of keys) {
+                    const c = changes[key];
+                    const arrow = c.new > c.old ? '&#8593;' : '&#8595;';
+                    html += `<div class="flex items-center gap-2 text-xs">
+                        <span class="font-mono text-accent">${key}</span>
+                        <span class="text-base-content/40">${c.old}</span>
+                        <span>${arrow}</span>
+                        <span class="font-bold">${c.new}</span>
+                    </div>`;
+                }
+                html += '</div>';
+            } else {
+                html += '<p class="text-xs text-base-content/40 mt-1">No parameter changes needed.</p>';
+            }
+
+            el.innerHTML = html;
+            document.getElementById('tune-results').style.display = '';
+        }
+
+        // ========== Generate ==========
+        function generateFromSelected() {
+            // Collect all complete-labeled rally IDs
+            const selectedIds = [];
+            for (const rally of rallies) {
+                if (labels[rally.id] === 'complete' || !labels[rally.id]) {
+                    // If unlabeled, treat as complete (include by default)
+                    selectedIds.push(rally.id);
+                }
+            }
+
+            // But if user has labeled any rallies, only use explicitly complete ones
+            const hasAnyLabel = Object.keys(labels).length > 0;
+            const finalIds = hasAnyLabel
+                ? rallies.filter(r => labels[r.id] === 'complete').map(r => r.id)
+                : rallies.map(r => r.id);
+
+            if (finalIds.length === 0) {
+                alert('No rallies marked as Keep. Mark at least one rally to generate a highlight video.');
+                return;
+            }
+
+            const btn = document.getElementById('btn-generate');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="loading loading-spinner loading-sm"></span> Generating...';
+            document.getElementById('reanalysis-progress').style.display = '';
+            document.getElementById('reanalysis-bar').value = 0;
+            document.getElementById('reanalysis-status').textContent = 'Generating highlight video...';
+
+            fetch('/badminton_edit/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    selected_ids: finalIds,
+                    video_format: document.getElementById('video-format').value,
+                }),
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.error) {
+                    alert('Generate error: ' + data.error);
+                    btn.disabled = false;
+                    btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Generate from Kept';
+                    document.getElementById('reanalysis-progress').style.display = 'none';
+                    return;
+                }
+                pollGeneration(btn);
+            })
+            .catch(err => {
+                alert('Error: ' + err.toString());
+                btn.disabled = false;
+                btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Generate from Kept';
+                document.getElementById('reanalysis-progress').style.display = 'none';
+            });
+        }
+
+        function pollGeneration(btn) {
+            const timer = setInterval(() => {
+                fetch('/badminton_edit/progress')
+                    .then(r => r.json())
+                    .then(data => {
+                        document.getElementById('reanalysis-bar').value = data.fraction * 100;
+                        document.getElementById('reanalysis-status').textContent = data.message;
+
+                        if (data.done) {
+                            clearInterval(timer);
+                            document.getElementById('reanalysis-progress').style.display = 'none';
+                            btn.disabled = false;
+                            btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Generate from Kept';
+
+                            if (data.error) {
+                                alert('Generation error: ' + data.error);
+                            } else if (data.result) {
+                                showResultsPhase(data.result);
+                            }
+                        }
+                    })
+                    .catch(() => {});
+            }, 500);
+        }
+
+        // ========== Utilities ==========
+        function formatDuration(sec) {
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return m + ':' + s.toString().padStart(2, '0');
+        }
+
+        function formatTime(sec) {
+            const m = Math.floor(sec / 60);
+            const s = (sec % 60).toFixed(1);
+            return m + ':' + s.padStart(4, '0');
+        }
+
+        function openOutput() { fetch('/badminton_edit/open-output', { method: 'POST' }); }
+        function openInFinder() { fetch('/badminton_edit/open-finder', { method: 'POST' }); }
+    </script>
+</body>
+</html>
